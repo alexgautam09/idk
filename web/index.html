@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solution journal</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<style>
+:root{--paper:#fbfcfe;--ink:#17233d;--blue:#2447b5;--red:#d2465a;--line:#d5ddec;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--paper:#121a2b;--ink:#e4e9f4;--blue:#93acff;--red:#e66c7d;--line:#2b3854;color-scheme:dark}}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.65 Charter,"Iowan Old Style",Georgia,serif}
+.page{max-width:44rem;min-height:100vh;margin-left:max(1rem,8vw);padding:2rem 1rem 4rem 1.5rem;border-left:2px solid var(--red)}
+a{color:var(--blue)}
+nav a{margin-right:1.2rem}
+nav a[aria-current]{color:var(--ink);font-weight:bold}
+input{font:inherit;width:100%;box-sizing:border-box;background:none;color:inherit;border:0;border-bottom:1px solid var(--line);padding:.4rem 0;margin-top:1rem}
+ul.list{list-style:none;padding:0}
+ul.list li{border-bottom:1px solid var(--line);padding:.6rem 0}
+small{display:block;opacity:.7}
+.katex-display,pre{overflow-x:auto}
+img{max-width:100%}
+</style>
+</head>
+<body>
+<main class="page">
+<nav><a href="#journal">Journal</a><a href="#mocks">Mocks</a></nav>
+<div id="view">Loading</div>
+</main>
+<script>
+const view = document.getElementById("view");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// Set maths aside so Markdown doesn't mangle it
+function render(md) {
+  const math = [];
+  const safe = md.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, block, inline) => {
+    math.push(katex.renderToString(block ?? inline, { displayMode: block !== undefined, throwOnError: false }));
+    return `@@M${math.length - 1}@@`;
+  });
+  return marked.parse(safe).replace(/@@M(\d+)@@/g, (_, i) => math[i]);
+}
+
+function route(data) {
+  const [tab, slug] = (location.hash.slice(1) || "journal").split("/");
+  const kind = tab === "mocks" ? "mocks" : "journal";
+  document.querySelectorAll("nav a").forEach(a => a.toggleAttribute("aria-current", a.hash === "#" + kind));
+  const items = data[kind];
+  const item = items.find(x => x.slug === decodeURIComponent(slug || ""));
+  if (item) { view.innerHTML = render(item.body); scrollTo(0, 0); return; }
+  if (!items.length) {
+    view.innerHTML = kind === "mocks" ? "<p>No mocks yet. Run the workflow with “new mock” ticked.</p>" : "<p>No solutions yet. Add a Markdown file to the journal folder.</p>";
+    return;
+  }
+  view.innerHTML = '<input type="search" placeholder="Search" aria-label="Search"><ul class="list"></ul>';
+  const list = view.querySelector("ul");
+  const show = q => list.innerHTML = items
+    .filter(x => Object.values(x).join(" ").toLowerCase().includes(q.toLowerCase()))
+    .map(x => `<li><a href="#${kind}/${encodeURIComponent(x.slug)}">${esc(x.title)}</a><small>${esc([x.date, x.subject, x.status].filter(Boolean).join(", "))}</small></li>`)
+    .join("");
+  view.querySelector("input").oninput = e => show(e.target.value);
+  show("");
+}
+
+fetch("content.json", { cache: "no-store" }).then(r => r.json()).then(d => {
+  addEventListener("hashchange", () => route(d));
+  route(d);
+}).catch(() => view.textContent = "Couldn't load the journal. Reload the page.");
+</script>
+</body>
+</html>
